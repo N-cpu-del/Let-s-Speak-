@@ -20,3 +20,4 @@ Run: `npm install` then `npm run dev`. Check the build: `npm run build`.
 - Try 1, 5, 10 and 30 minute recordings on the oldest phone
 - Press DONE! CLEAR RECORDING during transcription
 The model comes from huggingface.co and the runtime from cdn.jsdelivr.net. No audio is sent to either.
+test
