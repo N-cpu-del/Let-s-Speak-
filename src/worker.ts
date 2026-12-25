@@ -7,7 +7,7 @@ const files: Record<string, { loaded: number; total: number }> = {};
 const realFetch = self.fetch.bind(self);
 const trackedFetch = async (...args: Parameters<typeof fetch>) => {
   try {
-    return await realFetch(...args);
+    return await realFetch(args[0], { ...args[1], referrerPolicy: 'no-referrer' });
   } catch (e) {
     failed = args[0] instanceof Request ? args[0].url : String(args[0]);
     throw e;
