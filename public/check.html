@@ -1,11 +1,26 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<pre id="out" style="white-space:pre-wrap">Testing...</pre>
+<pre id="out" style="white-space:pre-wrap;word-break:break-all"></pre>
 <script>
-const url = 'https://huggingface.co/onnx-community/whisper-tiny.en/resolve/main/config.json';
 const out = document.getElementById('out');
-fetch(url, { cache: 'no-store' })
-  .then(r => out.textContent = 'WORKED: status ' + r.status)
-  .catch(e => out.textContent = 'FAILED: ' + e.message);
+const log = t => out.textContent += t + '\n';
+const hf = 'https://huggingface.co/onnx-community/whisper-tiny.en/resolve/main/config.json';
+async function test(name, url, options) {
+  try {
+    const r = await fetch(url, { cache: 'no-store', ...options });
+    log(name + ': WORKED ' + (r.type === 'opaque' ? '(reached)' : r.status));
+  } catch (e) {
+    log(name + ': FAILED ' + e.message);
+  }
+}
+(async () => {
+  log('version 2');
+  log(location.protocol + ' | ' + navigator.userAgent);
+  await test('1 own site', '/');
+  await test('2 jsdelivr', 'https://cdn.jsdelivr.net/npm/react@18.3.1/package.json');
+  await test('3 huggingface', hf);
+  await test('4 huggingface no-cors', hf, { mode: 'no-cors' });
+  log('finished');
+})();
 </script>
