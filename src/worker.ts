@@ -1,6 +1,20 @@
-import { pipeline } from '@huggingface/transformers';
+import { env, pipeline } from '@huggingface/transformers';
 let asr: any;
+let failed = '';
 const files: Record<string, { loaded: number; total: number }> = {};
+
+// Remember which download failed, so the error message can name it.
+const realFetch = self.fetch.bind(self);
+const trackedFetch = async (...args: Parameters<typeof fetch>) => {
+  try {
+    return await realFetch(...args);
+  } catch (e) {
+    failed = args[0] instanceof Request ? args[0].url : String(args[0]);
+    throw e;
+  }
+};
+self.fetch = trackedFetch;
+(env as any).fetch = trackedFetch;
 
 self.onmessage = async ({ data }) => {
   try {
@@ -21,6 +35,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'text', text: out.text.trim() });
     }
   } catch (e) {
-    self.postMessage({ type: 'error', message: String((e as Error).message ?? e) });
+    const message = String((e as Error).message ?? e);
+    self.postMessage({ type: 'error', message: failed ? `${message} (${failed})` : message });
   }
 };
