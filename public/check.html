@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<pre id="out" style="white-space:pre-wrap">Testing...</pre>
+<script>
+const url = 'https://huggingface.co/onnx-community/whisper-tiny.en/resolve/main/config.json';
+const out = document.getElementById('out');
+fetch(url, { cache: 'no-store' })
+  .then(r => out.textContent = 'WORKED: status ' + r.status)
+  .catch(e => out.textContent = 'FAILED: ' + e.message);
+</script>
