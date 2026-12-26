@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Grammar model test</title>
+<style>body{font:16px/1.4 system-ui;margin:1rem;color:#14284b}button{font:inherit;padding:.7rem 1rem;margin:0 .5rem .5rem 0}.r{border-top:1px solid #ccd;padding:.4rem 0}pre{white-space:pre-wrap}</style>
+<h1>Grammar model test</h1>
+<p>Run one model at a time. Reload the page before running another.</p>
+<div id="buttons"></div><p id="status"></p><pre id="score"></pre><div id="out"></div>
+<script type="module">
+const MODELS = [
+  ['A: current model', 'vikasghodke/quietchip-grammar-coedit-small-onnx', 'Fix grammatical errors in this sentence: '],
+  ['B: grammar-specific model', 'Alfre9s/ourfamilybook-grammar', 'gec: '],
+];
+// [type, sentence, expected] - an expected value equal to the sentence means it is already correct.
+const TESTS = `Agreement|She don't like coffee.|She doesn't like coffee.
+Agreement|My brother play football.|My brother plays football.
+Agreement|The children was tired.|The children were tired.
+Past|I play tennis yesterday.|I played tennis yesterday.
+Present perfect|I live here since 2020.|I have lived here since 2020.
+Present continuous|Look, it rains now.|Look, it is raining now.
+Wrong past|Every day I walked to work.|Every day I walk to work.
+Future|I will to call you tomorrow.|I will call you tomorrow.
+Future|If it rains, we will stayed home.|If it rains, we will stay home.
+Plural|I have three childs.|I have three children.
+Plural|There are many car in the street.|There are many cars in the street.
+Article|She is teacher.|She is a teacher.
+Article|I saw elephant at the zoo.|I saw an elephant at the zoo.
+Uncountable|He gave me some good advices.|He gave me some good advice.
+Uncountable|We need more informations.|We need more information.
+Quantifier|I don't have many money.|I don't have much money.
+Quantifier|There are much people here.|There are many people here.
+Structure|I am agree with you.|I agree with you.
+Structure|She explained me the problem.|She explained the problem to me.
+Structure|I don't know where is the station.|I don't know where the station is.
+Correct|She has worked here for two years.|She has worked here for two years.
+Correct|If I were you, I would wait.|If I were you, I would wait.
+Correct|There isn't much traffic today.|There isn't much traffic today.
+Correct|We were watching TV when he arrived.|We were watching TV when he arrived.`.split('\n').map(l => l.split('|'));
+const $ = id => document.getElementById(id);
+const norm = s => s.toLowerCase().replace(/’/g, "'").replace(/[^a-z0-9' ]/g, '').replace(/\s+/g, ' ').trim();
+for (const [label, id, prefix] of MODELS) {
+  const b = document.createElement('button');
+  b.textContent = 'Run ' + label;
+  $('buttons').append(b);
+  b.onclick = async () => {
+    document.querySelectorAll('button').forEach(x => x.disabled = true);
+    try {
+      $('status').textContent = 'Downloading ' + label + '. Please wait.';
+      const { AutoTokenizer, AutoModelForSeq2SeqLM } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
+      const tok = await AutoTokenizer.from_pretrained(id);
+      const model = await AutoModelForSeq2SeqLM.from_pretrained(id, { dtype: 'q8', device: 'wasm' });
+      const n = { fixed: 0, mistakes: 0, falseAlarms: 0, correct: 0 };
+      const start = performance.now();
+      for (const [i, [type, said, expected]] of TESTS.entries()) {
+        $('status').textContent = `${label}: sentence ${i + 1} of ${TESTS.length}`;
+        const ids = await model.generate({ ...tok(prefix + said), max_new_tokens: 64 });
+        const got = tok.batch_decode(ids, { skip_special_tokens: true })[0].trim();
+        let verdict;
+        if (said === expected) { n.correct++; const ok = norm(got) === norm(said); if (!ok) n.falseAlarms++; verdict = ok ? 'OK, left alone' : 'CHANGED a correct sentence'; }
+        else { n.mistakes++; const ok = norm(got) === norm(expected); if (ok) n.fixed++; verdict = ok ? 'FIXED' : norm(got) === norm(said) ? 'MISSED' : 'CHECK: different answer'; }
+        const d = document.createElement('div');
+        d.className = 'r';
+        d.textContent = `${verdict} (${type}): ${said} → ${got}`;
+        $('out').append(d);
+      }
+      $('score').textContent = `${label}\nFixed as expected: ${n.fixed} of ${n.mistakes}\nCorrect sentences changed: ${n.falseAlarms} of ${n.correct}\nTime: ${Math.round((performance.now() - start) / 1000)} s`;
+      $('status').textContent = 'Finished.';
+    } catch (e) {
+      $('status').textContent = 'Failed: ' + e.message;
+    }
+  };
+}
+</script>
+</html>
