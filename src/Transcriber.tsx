@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RATE, decode, isSilent, split } from './audio';
+import Feedback from './Feedback';
 
 const MODELS = {
   'onnx-community/whisper-tiny.en': 'Faster (tiny)',
@@ -60,9 +61,7 @@ export default function Transcriber({ source }: { source: Blob | string | null }
     };
 
     try {
-      const gpu = await (navigator as any).gpu?.requestAdapter().catch(() => null);
-      // If the graphics processor fails, carry on from the same part without it.
-      const used = gpu ? await attempt('webgpu').catch(() => alive() ? attempt('wasm') : 'wasm') : await attempt('wasm');
+      const used = await attempt('wasm'); // smaller model files on every device
       if (!alive()) return;
       const secs = Math.round((Date.now() - started) / 1000);
       setStatus(`Done: ${Math.round(audio.length / RATE)} s of audio in ${secs} s (${used}).${done.some(Boolean) ? '' : ' No speech was heard.'}`);
@@ -86,7 +85,7 @@ export default function Transcriber({ source }: { source: Blob | string | null }
         <h2>Transcript</h2>
         <p role="status">{status || 'Record your speaking, then select Analyse my speaking.'}</p>
         {busy && <progress value={progress} />}
-        {text && <><p className="transcript">{text}</p>
+        {text && <>{busy ? <p className="transcript">{text}</p> : <Feedback text={text} />}
           <p className="note">Automatic transcripts can miss words or change mistakes. Listen back to check.</p>
           <button onClick={() => navigator.clipboard.writeText(text)}>Copy transcript</button></>}
       </section>
