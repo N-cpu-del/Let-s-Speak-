@@ -6,7 +6,7 @@ const quietFetch = (url: any, init?: any) => realFetch(url, { ...init, referrerP
 self.fetch = quietFetch;
 (env as any).fetch = quietFetch;
 
-const ID = 'vikasghodke/quietchip-grammar-coedit-small-onnx';
+const ID = 'Alfre9s/ourfamilybook-grammar';
 
 self.onmessage = async ({ data }) => {
   try {
@@ -17,7 +17,7 @@ self.onmessage = async ({ data }) => {
     });
     for (let i = 0; i < data.length; i++) {
       self.postMessage({ type: 'status', text: `Checking sentence ${i + 1} of ${data.length}` });
-      const input = tokenizer(`Fix grammatical errors in this sentence: ${data[i].trim()}`);
+      const input = tokenizer(`gec: ${data[i].trim()}`);
       const output = await model.generate({ ...input, max_new_tokens: 200 });
       self.postMessage({ type: 'fixed', index: i, text: tokenizer.batch_decode(output, { skip_special_tokens: true })[0] });
     }
