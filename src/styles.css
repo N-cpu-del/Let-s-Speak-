@@ -1,24 +1,28 @@
-:root{--navy:#14284b;--sky:#e6f0fa;--yellow:#f5c542;--line:#c5d5e8;font:17px/1.5 system-ui,sans-serif;color:var(--navy);background:#fff}
+:root{--navy:#0b1f44;--blue:#1d3f7a;--gold:#c9a45c;--paper:#f4f5f9;--line:#dde2ee;--ink:#172441;--serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font:17px/1.55 system-ui,sans-serif;color:var(--ink);background:var(--paper)}
 *{box-sizing:border-box}body{margin:0}
-header{background:var(--navy);color:#fff;padding:1.25rem max(1rem,calc(50% - 20rem));border-bottom:4px solid var(--yellow)}
-h1{margin:0;font-size:1.5rem}header p{margin:.25rem 0 0}h2{font-size:1.15rem}
-main{max-width:40rem;margin:auto;padding:1rem}
-.recorder{background:var(--sky);border-radius:12px;padding:1.5rem 1rem;text-align:center}
-.state{margin:0;font-weight:600}
-.recording .state::before{content:"";display:inline-block;width:.75rem;height:.75rem;border-radius:50%;background:#c62828;margin-right:.5rem}
-.timer{font-size:3.5rem;font-variant-numeric:tabular-nums;margin:0}
-progress{width:100%;height:.5rem;accent-color:var(--navy)}
-.warning{background:#fff4cc;border-left:4px solid var(--yellow);padding:.75rem;text-align:left}
-.controls{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-top:1rem}
-button{font:inherit;font-weight:600;min-height:48px;padding:.6rem 1.25rem;border:2px solid var(--navy);border-radius:8px;background:#fff;color:var(--navy);cursor:pointer}
-button.primary{background:var(--navy);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
-audio{width:100%;margin-top:1rem}
-.analyse,.done-button{width:100%;margin-top:1rem}
-.note{font-size:.85rem;text-align:center;margin:.4rem 0}
-.results{border-top:1px solid var(--line);margin-top:1rem}
-dialog{border:2px solid var(--navy);border-radius:12px;max-width:22rem;color:var(--navy)}
-.model{display:block;margin-top:1rem;font-weight:600}
-.model select,.model input{display:block;width:100%;font:inherit;margin-top:.3rem;padding:.5rem}
-.transcript{background:var(--sky);padding:1rem;border-radius:8px;white-space:pre-wrap}
+header{background:linear-gradient(160deg,var(--navy),var(--blue));color:#fff;text-align:center;padding:2rem 1rem 4.5rem}
+h1,h2,.timer{font-family:var(--serif);font-weight:600}
+h1{margin:0;font-size:2.2rem;letter-spacing:.01em}header>p{margin:.2rem 0 1.75rem;color:var(--gold);letter-spacing:.04em}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);max-width:40rem;margin:auto;padding:0;list-style:none;font-size:.8rem;line-height:1.3}
+.steps li{position:relative;opacity:.65}
+.steps li+li::before{content:"";position:absolute;top:1rem;left:calc(-50% + 1.4rem);width:calc(100% - 2.8rem);border-top:1px solid var(--gold)}
+.steps b{display:grid;place-items:center;width:2rem;height:2rem;margin:0 auto .4rem;border:1px solid var(--gold);border-radius:50%}
+.steps .past{opacity:1}.steps .now{opacity:1;font-weight:700}.steps .now b{background:var(--gold);color:var(--navy)}
+main{max-width:40rem;margin:-2.75rem auto 0;padding:0 1rem 2rem}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px #0b1f4414;padding:1.5rem 1.25rem;margin-bottom:1rem}
+h2{margin:0 0 .75rem;font-size:1.3rem;color:var(--navy)}
+.recorder{text-align:center}.state{margin:0;color:#59647d}
+.recording .state::before{content:"";display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:#c0392b;margin-right:.5rem}
+.timer{font-size:4rem;margin:0;color:var(--navy);font-variant-numeric:tabular-nums}
+progress{width:100%;height:.35rem;accent-color:var(--gold)}
+.warning{background:#fbf3df;border-radius:8px;padding:.6rem}
+.controls{display:flex;gap:.75rem;justify-content:center;margin-top:1rem}
+button{font:inherit;font-weight:600;min-height:50px;padding:.6rem 1.75rem;border:1.5px solid var(--navy);border-radius:999px;background:#fff;color:var(--navy);cursor:pointer}
+button.primary{background:var(--navy);color:#fff;box-shadow:0 6px 16px #0b1f4433}
+button:disabled{opacity:.5}button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+audio{width:100%;margin-top:1.25rem}
+.analyse{width:100%;margin-bottom:1rem}
+.clear{width:100%;background:transparent;font-size:.9rem;letter-spacing:.05em}
+footer{text-align:center;font-size:.85rem;font-family:var(--serif);font-style:italic;letter-spacing:.04em;color:#59647d;margin-top:1.25rem}
+dialog{border:0;border-radius:16px;max-width:22rem;padding:1.5rem;color:var(--ink);box-shadow:0 20px 60px #0b1f4466}
+dialog::backdrop{background:#0b1f4499}

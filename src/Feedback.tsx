@@ -1,96 +1,105 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Issue, apply, compare, pastTense, sentences } from './grammar';
 import { vocabulary } from './vocab';
 import { locate } from './context';
+import { mask, onlyNoise, tidy } from './clean';
 import './feedback.css';
 
 export default function Feedback({ text }: { text: string }) {
-  const [status, setStatus] = useState('Loading the grammar model');
   const [issues, setIssues] = useState<Issue[]>([]);
-  const [fixes, setFixes] = useState<string[]>([]);
-  const [open, setOpen] = useState<Issue[]>([]);
-  const [done, setDone] = useState(false);
   const [context, setContext] = useState<Issue[]>([]);
-  const [contextStatus, setContextStatus] = useState('');
-
-  // Separate check of the whole transcript. If it fails, the other highlights still work.
-  useEffect(() => {
-    const stop = new AbortController();
-    setContext([]); setContextStatus('Checking meaning across the whole speech');
-    fetch('/api/context', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model: 'small' }), signal: stop.signal })
-      .then(r => r.json())
-      .then(data => { if (data.error) throw new Error(data.error); setContext(locate(text, data.answer)); setContextStatus(''); })
-      .catch(() => { if (!stop.signal.aborted) setContextStatus('The whole-speech check is not available. Grammar and vocabulary highlights still work.'); });
-    return () => stop.abort();
-  }, [text]);
+  const [checking, setChecking] = useState(true);
+  const [meaning, setMeaning] = useState(true);
+  const [note, setNote] = useState('');
+  const [open, setOpen] = useState<{ i: number; top: number; left: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setIssues([]); setFixes([]); setOpen([]); setDone(false);
+    setIssues([]); setOpen(null); setChecking(true); setNote('');
     const list = sentences(text);
     const worker = new Worker(new URL('./grammarWorker.ts', import.meta.url), { type: 'module' });
-    worker.onerror = () => setStatus('Grammar check stopped. This device may not have enough memory.');
+    const fail = () => { setNote('Some checks could not run on this device.'); setChecking(false); worker.terminate(); };
+    worker.onerror = fail;
     worker.onmessage = ({ data }) => {
-      if (data.type === 'status') setStatus(data.text);
-      if (data.type === 'error') { setStatus(`Grammar check failed: ${data.text}`); worker.terminate(); }
-      if (data.type === 'done') { setStatus(''); setDone(true); worker.terminate(); }
+      if (data.type === 'error') fail();
+      if (data.type === 'done') { setChecking(false); worker.terminate(); }
       if (data.type === 'fixed') {
         const offset = list.slice(0, data.index).join('').length;
-        const said = list[data.index];
+        const said = mask(list[data.index]);
         const rules = pastTense(said);
         const extra = compare(said, data.text).filter(x => !rules.some(r => x.start < r.end && r.start < x.end));
-        const found = [...rules, ...vocabulary(said), ...extra].sort((p, q) => p.start - q.start).map(x => ({ ...x, start: x.start + offset, end: x.end + offset }));
-        if (found.length) {
-          const fixed = [pastTense, vocabulary].reduce((t, check) => apply(t, check(t).sort((p, q) => p.start - q.start)), data.text);
-          setIssues(old => [...old, ...found]); setFixes(old => [...old, fixed]);
-        }
+        const found = [...rules, ...vocabulary(said), ...extra].map(x => ({ ...x, start: x.start + offset, end: x.end + offset }));
+        setIssues(old => [...old, ...found]);
       }
     };
-    worker.postMessage(list);
+    worker.postMessage(list.map(s => mask(s).replace(/\s+/g, ' ')));
     return () => worker.terminate();
   }, [text]);
 
-  // Issues that overlap share one highlight, and tapping it shows all of them.
+  useEffect(() => {
+    const stop = new AbortController();
+    setContext([]); setMeaning(true);
+    fetch('/api/context', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model: 'small' }), signal: stop.signal })
+      .then(r => r.json())
+      .then(data => { if (data.error) throw new Error(data.error); setContext(locate(text, data.answer)); setMeaning(false); })
+      .catch(() => { if (!stop.signal.aborted) { setNote('Some checks could not run. Ask your teacher to check too.'); setMeaning(false); } });
+    return () => stop.abort();
+  }, [text]);
+
+  // Overlapping mistakes share one highlight.
   const groups: { start: number; end: number; list: Issue[] }[] = [];
-  const all = [...issues, ...context.filter(c => !issues.some(x => c.start < x.end && x.start < c.end && x.correction.includes(c.correction)))];
-  for (const x of [...all].sort((p, q) => p.start - q.start)) {
+  const all = [...issues, ...context].filter(x => !onlyNoise(x.original, x.correction)).sort((a, b) => a.start - b.start);
+  for (const x of all) {
     const g = groups[groups.length - 1];
     if (g && x.start < g.end) { g.list.push(x); g.end = Math.max(g.end, x.end); }
     else groups.push({ start: x.start, end: x.end, list: [x] });
   }
+
+  // The speaker's own sentence with every highlighted correction applied.
+  const corrected = (g: { start: number }) => {
+    let at = 0;
+    for (const s of sentences(text)) {
+      if (g.start < at + s.length) {
+        const used: Issue[] = [];
+        for (const x of [...all].sort((a, b) => (b.end - b.start) - (a.end - a.start)))
+          if (x.start >= at && x.end <= at + s.length && !used.some(u => x.start < u.end + at && u.start + at < x.end))
+            used.push({ ...x, start: x.start - at, end: x.end - at });
+        return tidy(apply(s, used.sort((a, b) => a.start - b.start)));
+      }
+      at += s.length;
+    }
+    return '';
+  };
+
+  const toggle = (i: number, el: HTMLElement) =>
+    setOpen(open?.i === i ? null : { i, top: el.offsetTop + el.offsetHeight + 10, left: Math.min(el.offsetLeft + el.offsetWidth / 2, (box.current?.clientWidth ?? 300) - 24) });
+
   let at = 0;
   const marked = groups.flatMap((g, i) => {
-    const kind = g.list.every(x => x.vocab) ? 'grammar vocab' : 'grammar';
-    const part = [text.slice(at, g.start), <button key={i} className={kind} onClick={() => setOpen(g.list)}>{text.slice(g.start, g.end)}</button>];
+    const kind = g.list.some(x => x.vocab || x.type === 'Suggested change') ? 'mark vocab' : 'mark';
+    const part = [text.slice(at, g.start), <button key={g.start} className={kind} aria-expanded={open?.i === i} onClick={e => toggle(i, e.currentTarget)}>{text.slice(g.start, g.end)}</button>];
     at = g.end;
     return part;
   });
-  const counts = all.reduce<Record<string, number>>((c, x) => ({ ...c, [x.type]: (c[x.type] ?? 0) + 1 }), {});
+  const shown = open ? groups[open.i] : undefined;
 
   return (
     <>
-      <p className="note"><span className="grammar">Yellow</span> grammar. <span className="grammar vocab">Blue</span> vocabulary and natural expression. Tap for help.</p>
-      <p className="transcript">{marked}{text.slice(at)}</p>
-      {open.length > 0 && <div className="card">
-        {open.map((x, i) => <div key={i}>
-          <h3>{x.type}</h3>
-          <p><b>Original:</b> {x.original}</p>
-          <p><b>Correction:</b> {x.correction || '(leave this out)'}</p>
-          <p><b>Explanation:</b> {x.why}</p>
-          {x.example && <p><b>Example:</b> {x.example}</p>}
-        </div>)}
-        <button onClick={() => setOpen([])}>Close</button>
-      </div>}
-      {status && <p role="status">{status}</p>}
-      {contextStatus && <p role="status">{contextStatus}</p>}
-      {done && <>
-        <h2>Grammar and vocabulary report</h2>
-        {all.length === 0 ? <p>Nothing was highlighted. This does not mean everything is correct: the checker misses some mistakes.</p> : <>
-          <p>Areas to revise:</p>
-          <ul>{Object.entries(counts).map(([k, v]) => <li key={k}>{k}: {v}</li>)}</ul>
-          <p>Suggested sentences to practise aloud:</p>
-          <ul>{fixes.map((f, i) => <li key={i}>{f}</li>)}</ul>
-        </>}
-      </>}
+      {(checking || meaning) && <p className="working" role="status">Checking your English…</p>}
+      {groups.length > 0 && <p className="legend"><span className="dot" />Grammar <span className="dot vocab" />Vocabulary <span>Tap a highlight</span></p>}
+      <div className="transcript" ref={box}>
+        {marked}{text.slice(at)}
+        {open && shown && <div className="bubble" style={{ top: open.top }}>
+          <i style={{ left: open.left }} />
+          {shown.list.filter((x, i, l) => !l.some((y, j) => j !== i && y.start <= x.start && y.end >= x.end && (y.end - y.start > x.end - x.start || j < i))).map((x, i) => <dl key={i}>
+            <dt>You said</dt><dd className="said">{x.original}</dd>
+            <dt>Correction</dt><dd>{x.correction || '(leave this out)'}</dd>
+          </dl>)}
+          <dl><dt>Correct sentence</dt><dd className="full">{corrected(shown)}</dd></dl>
+        </div>}
+      </div>
+      {!checking && !meaning && groups.length === 0 && <p className="working">No mistakes were highlighted.</p>}
+      {note && <p className="working">{note}</p>}
     </>
   );
 }

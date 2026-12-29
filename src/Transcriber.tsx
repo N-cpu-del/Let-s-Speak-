@@ -2,14 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { RATE, decode, isSilent, split } from './audio';
 import Feedback from './Feedback';
 
-const MODELS = {
-  'onnx-community/whisper-tiny.en': 'Faster (tiny)',
-  'onnx-community/whisper-base.en': 'More accurate (base)',
-};
-const mb = (n: number) => `${Math.round(n / 1e6)} MB`;
-
-export default function Transcriber({ source }: { source: Blob | string | null }) {
-  const [model, setModel] = useState(Object.keys(MODELS)[0]);
+export default function Transcriber({ source, onReady }: { source: string; onReady: () => void }) {
+  const model = 'onnx-community/whisper-tiny.en';
   const [status, setStatus] = useState('');
   const [progress, setProgress] = useState<number>();
   const [text, setText] = useState('');
@@ -26,9 +20,9 @@ export default function Transcriber({ source }: { source: Blob | string | null }
     setBusy(true); setText(''); setProgress(undefined); setStatus('Reading the audio');
     let audio: Float32Array;
     try {
-      audio = await decode(typeof source === 'string' ? await (await fetch(source)).blob() : source!);
+      audio = await decode(await (await fetch(source)).blob());
     } catch {
-      if (alive()) { setStatus('This browser cannot read that audio. Try another file or record here.'); setBusy(false); }
+      if (alive()) { setStatus('This browser cannot read that audio. Please record again.'); setBusy(false); }
       return;
     }
     if (!alive()) return;
@@ -44,15 +38,15 @@ export default function Transcriber({ source }: { source: Blob | string | null }
         w.onmessage = ({ data }) => {
           if (!alive()) return;
           if (data.type === 'error') fail(new Error(data.message));
-          else if (data.type === 'download') { setStatus(`Downloading model: ${mb(data.loaded)} of ${mb(data.total)}`); setProgress(data.loaded / data.total); }
+          else if (data.type === 'download') { setStatus(`Getting ready: ${Math.round(100 * data.loaded / data.total)}%`); setProgress(data.loaded / data.total); }
           else if (data.type === until) ok(data);
         };
         w.postMessage(msg);
       });
-      setStatus('Loading the speech model. The first time needs a download.');
+      setStatus('Getting ready');
       await ask({ type: 'load', model, device }, 'ready');
       while (done.length < parts.length) {
-        setStatus(`Transcribing part ${done.length + 1} of ${parts.length}`); setProgress(done.length / parts.length);
+        setStatus(`Writing your words: part ${done.length + 1} of ${parts.length}`); setProgress(done.length / parts.length);
         const piece = audio.slice(...parts[done.length]);
         done.push(isSilent(piece) ? '' : (await ask({ type: 'chunk', audio: piece }, 'text')).text);
         setText(done.filter(Boolean).join(' '));
@@ -63,8 +57,9 @@ export default function Transcriber({ source }: { source: Blob | string | null }
     try {
       const used = await attempt('wasm'); // smaller model files on every device
       if (!alive()) return;
-      const secs = Math.round((Date.now() - started) / 1000);
-      setStatus(`Done: ${Math.round(audio.length / RATE)} s of audio in ${secs} s (${used}).${done.some(Boolean) ? '' : ' No speech was heard.'}`);
+      void used; void started;
+      setStatus(done.some(Boolean) ? '' : 'No speech was heard. Please record again.');
+      if (done.some(Boolean)) onReady();
       setProgress(1);
     } catch (e) {
       if (alive()) setStatus(`Transcription failed: ${(e as Error).message}`);
@@ -74,21 +69,13 @@ export default function Transcriber({ source }: { source: Blob | string | null }
 
   return (
     <>
-      <label className="model">Speech model
-        <select value={model} disabled={busy} onChange={e => setModel(e.target.value)}>
-          {Object.entries(MODELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </label>
-      <button className="analyse" disabled={!source || busy} onClick={transcribe}>Analyse my speaking</button>
-      <p className="note">The first use downloads a speech model; its size appears as it loads. Wi-Fi is recommended.</p>
-      <section className="results">
-        <h2>Transcript</h2>
-        <p role="status">{status || 'Record your speaking, then select Analyse my speaking.'}</p>
+      {!busy && !text && <button className="primary analyse" onClick={transcribe}>Analyse my speaking</button>}
+      {(busy || text || status) && <section className="card">
+        <h2>Your transcript</h2>
+        {status && <p className="working" role="status">{status}</p>}
         {busy && <progress value={progress} />}
-        {text && <>{busy ? <p className="transcript">{text}</p> : <Feedback text={text} />}
-          <p className="note">Automatic transcripts can miss words or change mistakes. Listen back to check.</p>
-          <button onClick={() => navigator.clipboard.writeText(text)}>Copy transcript</button></>}
-      </section>
+        {text && (busy ? <p className="transcript">{text}</p> : <Feedback text={text} />)}
+      </section>}
     </>
   );
 }
