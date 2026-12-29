@@ -1,4 +1,4 @@
-export type Issue = { start: number; end: number; original: string; correction: string; type: string; why: string; example: string };
+export type Issue = { start: number; end: number; original: string; correction: string; type: string; why: string; example: string; vocab?: boolean };
 
 const bare = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
 const FILLERS = new Set(['um', 'uh', 'er', 'erm', 'hmm', 'mm']);
@@ -71,3 +71,28 @@ export function compare(said: string, fixed: string): Issue[] {
 }
 
 export const sentences = (text: string) => text.match(/[^.!?]+[.!?]*\s*/g) ?? [];
+
+// Direct rule for a very common learner mistake: a present verb with a finished past time.
+const PAST: Record<string, string> = Object.fromEntries(
+  ('play:played walk:walked watch:watched work:worked visit:visited study:studied want:wanted need:needed talk:talked cook:cooked clean:cleaned listen:listened start:started finish:finished travel:travelled stay:stayed help:helped call:called open:opened close:closed live:lived like:liked arrive:arrived ' +
+   'go:went goes:went eat:ate see:saw have:had has:had do:did does:did make:made take:took come:came get:got buy:bought meet:met give:gave write:wrote drink:drank sleep:slept speak:spoke find:found think:thought leave:left feel:felt ' +
+   'plays:played walks:walked watches:watched works:worked visits:visited studies:studied wants:wanted needs:needed').split(' ').map(p => p.split(':')));
+const WHEN = /\b(yesterday|last (night|week|month|year|summer|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|ago)\b/i;
+
+export function pastTense(sentence: string): Issue[] {
+  const found: Issue[] = [];
+  // Look at each clause separately, so a past time in one does not affect another.
+  for (const clause of sentence.matchAll(/(?:(?!\b(?:and|but|because|so)\b)[^,;])+/gi)) {
+    if (!WHEN.test(clause[0])) continue;
+    for (const m of clause[0].matchAll(/\b(I|you|we|they|he|she)\s+([a-z]+)\b/gi)) {
+      const past = PAST[m[2].toLowerCase()];
+      // Questions and forms such as "did you play" or "let they go" are left alone.
+      if (!past || /\b(did|didn't|didn’t|do|does|can|could|will|would|should|must|might|may|let|make|made)\b/i.test(clause[0].slice(0, m.index))) continue;
+      const start = clause.index! + m.index! + m[0].length - m[2].length;
+      found.push({ start, end: start + m[2].length, original: m[2], correction: past, type: 'Verb tense or form', why: 'This happened at a finished time in the past, so use the past form of the verb.', example: 'Yesterday I played football.' });
+    }
+  }
+  return found;
+}
+
+export const apply = (s: string, list: Issue[]) => [...list].reverse().reduce((t, x) => t.slice(0, x.start) + x.correction + t.slice(x.end), s);

@@ -15,8 +15,8 @@ export default {
     if (request.headers.get('Origin') !== url.origin) return new Response('Forbidden', { status: 403 });
     try {
       const { text, model } = await request.json();
-      if (typeof text !== 'string' || !text.trim() || text.length > 30000) return Response.json({ error: 'Text is empty or too long.' }, { status: 400 });
-      const out = await env.AI.run(MODELS[model] ?? MODELS.large, {
+      if (typeof text !== 'string' || !text.trim() || text.length > 40000) return Response.json({ error: 'Text is empty or too long.' }, { status: 400 });
+      const out = await env.AI.run(MODELS[model] ?? MODELS.small, {
         messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
         max_tokens: 2000, temperature: 0, chat_template_kwargs: { enable_thinking: false },
       });

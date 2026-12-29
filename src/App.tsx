@@ -46,7 +46,7 @@ export default function App() {
         <Transcriber key={`${session} ${r.url} ${file?.name} ${file?.lastModified}`} source={r.status === 'done' ? r.url : r.status === 'idle' ? file : null} />
 
         {(r.status !== 'idle' || file) && <button className="done-button" onClick={() => ask('done')}>DONE! CLEAR RECORDING</button>}
-        <p className="note">Your audio and transcript stay on this device and are not uploaded. The downloaded speech model is kept for next time.</p>
+        <p className="note">Your audio stays on this device. The transcript text is sent to Cloudflare to check meaning across the whole speech, so avoid personal details. The downloaded speech model is kept for next time.</p>
       </main>
 
       <dialog ref={dialog} onClose={e => { if (e.currentTarget.returnValue === 'yes') { r.clear(); setFile(null); setSession(n => n + 1); } e.currentTarget.returnValue = ''; }}>
