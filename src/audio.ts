@@ -40,3 +40,15 @@ export async function decode(blob: Blob) {
   }
   return out;
 }
+
+// A 16-bit WAV file of one piece, for online transcription.
+export function wav(a: Float32Array) {
+  const v = new DataView(new ArrayBuffer(44 + a.length * 2));
+  const tag = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  tag(0, 'RIFF'); v.setUint32(4, 36 + a.length * 2, true); tag(8, 'WAVE'); tag(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  tag(36, 'data'); v.setUint32(40, a.length * 2, true);
+  a.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+  return new Blob([v.buffer], { type: 'audio/wav' });
+}

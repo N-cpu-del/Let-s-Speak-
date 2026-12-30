@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RATE, decode, isSilent, split } from './audio';
+import { RATE, decode, isSilent, split, wav } from './audio';
 import Feedback from './Feedback';
 
 export default function Transcriber({ source, onReady }: { source: string; onReady: () => void }) {
@@ -10,6 +10,7 @@ export default function Transcriber({ source, onReady }: { source: string; onRea
   const [busy, setBusy] = useState(false);
   const worker = useRef<Worker>();
   const run = useRef(0);
+  const [backup, setBackup] = useState(false);
   const stop = () => { run.current++; worker.current?.terminate(); worker.current = undefined; };
   useEffect(() => stop, []);
 
@@ -17,7 +18,7 @@ export default function Transcriber({ source, onReady }: { source: string; onRea
     stop();
     const id = run.current, started = Date.now();
     const alive = () => id === run.current;
-    setBusy(true); setText(''); setProgress(undefined); setStatus('Reading the audio');
+    setBusy(true); setBackup(false); setText(''); setProgress(undefined); setStatus('Reading the audio');
     let audio: Float32Array;
     try {
       audio = await decode(await (await fetch(source)).blob());
@@ -55,7 +56,24 @@ export default function Transcriber({ source, onReady }: { source: string; onRea
     };
 
     try {
-      const used = await attempt('wasm'); // smaller model files on every device
+      const online = async (piece: Float32Array): Promise<string> => {
+        const res = await fetch('/api/transcribe', { method: 'POST', body: wav(piece), signal: AbortSignal.timeout(60000) });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        return data.text.trim();
+      };
+      // Online first: it is more accurate and the same on every device.
+      try {
+        while (done.length < parts.length && alive()) {
+          setStatus(`Writing your words: part ${done.length + 1} of ${parts.length}`); setProgress(done.length / parts.length);
+          const piece = audio.slice(...parts[done.length]);
+          done.push(isSilent(piece) ? '' : await online(piece).catch(() => online(piece)));
+          if (alive()) setText(done.filter(Boolean).join(' '));
+        }
+      } catch {
+        if (alive()) setBackup(true); // the rest is written on this device
+      }
+      const used = alive() && done.length < parts.length ? await attempt('wasm') : 'online';
       if (!alive()) return;
       void used; void started;
       setStatus(done.some(Boolean) ? '' : 'No speech was heard. Please record again.');
@@ -74,6 +92,7 @@ export default function Transcriber({ source, onReady }: { source: string; onRea
         <h2>Your transcript</h2>
         {status && <p className="working" role="status">{status}</p>}
         {busy && <progress value={progress} />}
+        {backup && <p className="working">Online writing is unavailable, so this device is writing your words. It may be less accurate.</p>}
         {text && (busy ? <p className="transcript">{text}</p> : <Feedback text={text} />)}
       </section>}
     </>

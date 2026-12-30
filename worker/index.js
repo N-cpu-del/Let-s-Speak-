@@ -11,14 +11,16 @@ Answer with JSON only: [{"wrong":"exact words copied from the transcript, with a
 // Speech to text. The prompt asks the model to keep learner mistakes; it cannot guarantee that.
 async function transcribe(request, env) {
   const bytes = new Uint8Array(await request.arrayBuffer());
-  if (!bytes.length || bytes.length > 4_000_000) return Response.json({ error: 'Audio is empty or too long for this test.' }, { status: 400 });
+  if (!bytes.length || bytes.length > 4_000_000) return Response.json({ error: 'Audio is empty or too long.' }, { status: 400 });
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const out = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
     audio: btoa(binary), language: 'en', vad_filter: true, condition_on_previous_text: false,
     initial_prompt: 'Um, yesterday I was eat pizza. She go to work, and, uh, he don\'t like it. I am agree. These are learners, written exactly as they speak.',
   });
-  return Response.json({ text: out.text ?? '' });
+  const text = out.text ?? '';
+  // On near-silence the model can repeat its own instructions; never show those as speech.
+  return Response.json({ text: /written exactly as they speak|these are learners/i.test(text) ? '' : text });
 }
 
 export default {
