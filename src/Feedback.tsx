@@ -7,22 +7,52 @@ import './feedback.css';
 
 export default function Feedback({ text }: { text: string }) {
   const [issues, setIssues] = useState<Issue[]>([]);
-  const [context, setContext] = useState<Issue[]>([]);
   const [checking, setChecking] = useState(true);
-  const [meaning, setMeaning] = useState(true);
+  const [backup, setBackup] = useState(false);
   const [note, setNote] = useState('');
-  const [contextNote, setContextNote] = useState('');
   const [open, setOpen] = useState<{ i: number; top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
+  // Main check: the online AI reads the speech in blocks, with the previous block as context.
   useEffect(() => {
-    setIssues([]); setOpen(null); setChecking(true); setNote('');
+    const stop = new AbortController();
+    setIssues([]); setOpen(null); setChecking(true); setBackup(false); setNote('');
+    const blocks = [''];
+    for (const s of sentences(text)) {
+      if (blocks[blocks.length - 1].length + s.length > 3000) blocks.push('');
+      blocks[blocks.length - 1] += s;
+    }
+    const ask = async (body: string) => {
+      const res = await fetch('/api/check', { method: 'POST', body: JSON.stringify({ text: body }), signal: stop.signal });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      return data.answer as string;
+    };
+    (async () => {
+      let offset = 0;
+      for (const [i, block] of blocks.entries()) {
+        const body = (i ? blocks[i - 1] : '') + block;
+        const answer = await ask(body).catch(() => ask(body));
+        // Only mistakes found in this block are kept, not those in the context before it.
+        const found = locate(block, answer).map(x => ({ ...x, start: x.start + offset, end: x.end + offset }));
+        setIssues(old => [...old, ...found]);
+        offset += block.length;
+      }
+      setChecking(false);
+    })().catch(() => { if (!stop.signal.aborted) { setIssues([]); setBackup(true); } });
+    return () => stop.abort();
+  }, [text]);
+
+  // Backup, only if the online check fails: the smaller on-device checks.
+  useEffect(() => {
+    if (!backup) return;
+    setNote('The full check is unavailable, so a basic check is being used. It will miss more mistakes.');
     const list = sentences(text);
     const worker = new Worker(new URL('./grammarWorker.ts', import.meta.url), { type: 'module' });
-    const fail = (why: string) => { setNote(`The grammar check could not run on this device. (${why.slice(0, 120)})`); setChecking(false); worker.terminate(); };
-    worker.onerror = e => fail(e.message || 'possibly not enough memory');
+    const fail = () => { setNote('The mistakes could not be checked. Ask your teacher to check.'); setChecking(false); worker.terminate(); };
+    worker.onerror = fail;
     worker.onmessage = ({ data }) => {
-      if (data.type === 'error') fail(data.text);
+      if (data.type === 'error') fail();
       if (data.type === 'done') { setChecking(false); worker.terminate(); }
       if (data.type === 'fixed') {
         const offset = list.slice(0, data.index).join('').length;
@@ -35,23 +65,11 @@ export default function Feedback({ text }: { text: string }) {
     };
     worker.postMessage(list.map(s => mask(s).replace(/\s+/g, ' ')));
     return () => worker.terminate();
-  }, [text]);
-
-  useEffect(() => {
-    const stop = new AbortController();
-    setContext([]); setMeaning(true); setContextNote('');
-    const check = () => fetch('/api/context', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model: 'small' }), signal: stop.signal })
-      .then(r => r.json())
-      .then(data => { if (data.error) throw new Error(data.error); return locate(text, data.answer); });
-    check().catch(check) // one retry for a passing fault
-      .then(found => { setContext(found); setMeaning(false); })
-      .catch(e => { if (!stop.signal.aborted) { setContextNote(`The whole-speech check (he/she, them, references) could not run. (${String(e.message).slice(0, 120)})`); setMeaning(false); } });
-    return () => stop.abort();
-  }, [text]);
+  }, [backup, text]);
 
   // Overlapping mistakes share one highlight.
   const groups: { start: number; end: number; list: Issue[] }[] = [];
-  const all = [...issues, ...context].filter(x => !onlyNoise(x.original, x.correction)).sort((a, b) => a.start - b.start);
+  const all = [...issues].filter(x => !onlyNoise(x.original, x.correction)).sort((a, b) => a.start - b.start);
   for (const x of all) {
     const g = groups[groups.length - 1];
     if (g && x.start < g.end) { g.list.push(x); g.end = Math.max(g.end, x.end); }
@@ -88,7 +106,7 @@ export default function Feedback({ text }: { text: string }) {
 
   return (
     <>
-      {(checking || meaning) && <p className="working" role="status">Checking your English…</p>}
+      {checking && <p className="working" role="status">Checking your English…</p>}
       {groups.length > 0 && <p className="legend"><span className="dot" />Grammar <span className="dot vocab" />Vocabulary <span>Tap a highlight</span></p>}
       <div className="transcript" ref={box}>
         {marked}{text.slice(at)}
@@ -101,8 +119,8 @@ export default function Feedback({ text }: { text: string }) {
           <dl><dt>Correct sentence</dt><dd className="full">{corrected(shown)}</dd></dl>
         </div>}
       </div>
-      {!checking && !meaning && groups.length === 0 && <p className="working">No mistakes were highlighted.</p>}
-      {[note, contextNote].map(n => n && <p key={n} className="working">{n}</p>)}
+      {!checking && groups.length === 0 && <p className="working">No mistakes were highlighted.</p>}
+      {note && <p className="working">{note}</p>}
     </>
   );
 }

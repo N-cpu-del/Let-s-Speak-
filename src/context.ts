@@ -2,12 +2,15 @@ import type { Issue } from './grammar';
 
 // Turns the AI's answer into highlights. Anything not found word for word in the transcript is ignored.
 export function locate(text: string, answer: string): Issue[] {
-  let list: { wrong?: string; correction?: string; why?: string }[];
+  let list: { wrong?: string; correction?: string; why?: string; type?: string }[];
+  const seen = new Map<string, number>(); // so a repeated mistake highlights each time
   try { list = JSON.parse(answer.slice(answer.indexOf('['), answer.lastIndexOf(']') + 1)); } catch { throw new Error('unreadable answer'); }
   return list.flatMap(item => {
     if (typeof item?.wrong !== 'string' || typeof item?.correction !== 'string') return [];
-    const at = text.toLowerCase().indexOf(item.wrong.trim().toLowerCase());
+    const key = item.wrong.trim().toLowerCase();
+    const at = text.toLowerCase().indexOf(key, seen.get(key) ?? 0);
     if (at < 0) return [];
+    seen.set(key, at + 1);
     const a = [...text.slice(at, at + item.wrong.trim().length).matchAll(/\S+/g)];
     const b = item.correction.trim().split(/\s+/);
     // Highlight only the words that change.
@@ -19,6 +22,6 @@ export function locate(text: string, answer: string): Issue[] {
     const words = a.slice(i, a.length - j);
     if (!words.length) return [];
     const start = at + words[0].index!, end = at + words[words.length - 1].index! + words[words.length - 1][0].length;
-    return [{ start, end, original: text.slice(start, end), correction: b.slice(i, b.length - j).join(' '), type: 'Meaning in context', why: String(item.why ?? ''), example: '' }];
+    return [{ start, end, original: text.slice(start, end), correction: b.slice(i, b.length - j).join(' '), type: 'AI check', vocab: item.type === 'vocabulary', why: String(item.why ?? ''), example: '' }];
   });
 }

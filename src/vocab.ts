@@ -25,7 +25,7 @@ const phrase = (re: string, to: string, type: string, why: string, example: stri
 
 const RULES: Rule[] = [
   pair('make', 'homework|housework|exercises?|sports?|shopping|the dishes', 'do', 'I do my homework after dinner.'),
-  pair('do', 'mistakes?|decisions?|noise|effort|phone call', 'make', 'Everyone makes mistakes.'),
+  pair('do', 'mistakes?|decisions?|noise|effort|phone call|cakes?|suggestions?|plans?|friends|money|progress', 'make', 'Everyone makes mistakes.'),
   pair('make', 'photos?|pictures?|shower|exam', 'take', 'She took a photo.'),
   pair('make', 'party', 'have', 'We had a party.'),
   pair('make', 'questions?', 'ask', 'Can I ask a question?'),
