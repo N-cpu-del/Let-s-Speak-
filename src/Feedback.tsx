@@ -11,6 +11,7 @@ export default function Feedback({ text }: { text: string }) {
   const [checking, setChecking] = useState(true);
   const [meaning, setMeaning] = useState(true);
   const [note, setNote] = useState('');
+  const [contextNote, setContextNote] = useState('');
   const [open, setOpen] = useState<{ i: number; top: number; left: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -18,10 +19,10 @@ export default function Feedback({ text }: { text: string }) {
     setIssues([]); setOpen(null); setChecking(true); setNote('');
     const list = sentences(text);
     const worker = new Worker(new URL('./grammarWorker.ts', import.meta.url), { type: 'module' });
-    const fail = () => { setNote('Some checks could not run on this device.'); setChecking(false); worker.terminate(); };
-    worker.onerror = fail;
+    const fail = (why: string) => { setNote(`The grammar check could not run on this device. (${why.slice(0, 120)})`); setChecking(false); worker.terminate(); };
+    worker.onerror = e => fail(e.message || 'possibly not enough memory');
     worker.onmessage = ({ data }) => {
-      if (data.type === 'error') fail();
+      if (data.type === 'error') fail(data.text);
       if (data.type === 'done') { setChecking(false); worker.terminate(); }
       if (data.type === 'fixed') {
         const offset = list.slice(0, data.index).join('').length;
@@ -38,11 +39,13 @@ export default function Feedback({ text }: { text: string }) {
 
   useEffect(() => {
     const stop = new AbortController();
-    setContext([]); setMeaning(true);
-    fetch('/api/context', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model: 'small' }), signal: stop.signal })
+    setContext([]); setMeaning(true); setContextNote('');
+    const check = () => fetch('/api/context', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model: 'small' }), signal: stop.signal })
       .then(r => r.json())
-      .then(data => { if (data.error) throw new Error(data.error); setContext(locate(text, data.answer)); setMeaning(false); })
-      .catch(() => { if (!stop.signal.aborted) { setNote('Some checks could not run. Ask your teacher to check too.'); setMeaning(false); } });
+      .then(data => { if (data.error) throw new Error(data.error); return locate(text, data.answer); });
+    check().catch(check) // one retry for a passing fault
+      .then(found => { setContext(found); setMeaning(false); })
+      .catch(e => { if (!stop.signal.aborted) { setContextNote(`The whole-speech check (he/she, them, references) could not run. (${String(e.message).slice(0, 120)})`); setMeaning(false); } });
     return () => stop.abort();
   }, [text]);
 
@@ -99,7 +102,7 @@ export default function Feedback({ text }: { text: string }) {
         </div>}
       </div>
       {!checking && !meaning && groups.length === 0 && <p className="working">No mistakes were highlighted.</p>}
-      {note && <p className="working">{note}</p>}
+      {[note, contextNote].map(n => n && <p key={n} className="working">{n}</p>)}
     </>
   );
 }
